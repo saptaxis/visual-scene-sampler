@@ -4,6 +4,7 @@ A spec pins what a scene must have. Whatever it leaves open is drawn at random
 from the seed, so the same spec and seed always give the same scene.
 """
 
+import json
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -40,7 +41,8 @@ def make_scene(spec: Spec, seed: int) -> tuple[Image.Image, Scene]:
     shapes, colours = _shapes_and_colours(spec, rng)
     placements = _place(spec, shapes, colours, rng)
     image, objects = draw(spec.width, spec.height, placements)
-    return image, Scene(spec.width, spec.height, seed, asdict(spec), objects)
+    spec_as_json = json.loads(json.dumps(asdict(spec)))   # as the record will read back from disk
+    return image, Scene(spec.width, spec.height, seed, spec_as_json, objects)
 
 
 def _shapes_and_colours(spec: Spec, rng) -> tuple[list[str], list[str]]:
