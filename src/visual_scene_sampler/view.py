@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .record import Scene
 from .scene import Spec
 
-TEXT_WIDTH = 700
+TEXT_WIDTH = 800
 FONT_SIZE = 24
 LABEL_SIZE = 16
 
@@ -28,7 +28,16 @@ def _pinned(spec: dict) -> dict:
     """The spec fields that differ from the defaults, which are what the scene asked for."""
     defaults = json.loads(json.dumps(asdict(Spec())))
     spec = json.loads(json.dumps(spec))
-    return {k: v for k, v in spec.items() if defaults.get(k) != v}
+    return {k: _drop_none(v) for k, v in spec.items() if defaults.get(k) != v}
+
+
+def _drop_none(value):
+    """Leave out what a named object or count did not pin."""
+    if isinstance(value, dict):
+        return {k: _drop_none(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_drop_none(v) for v in value]
+    return value
 
 
 def panel(image: Image.Image, scene: Scene) -> Image.Image:
@@ -44,7 +53,7 @@ def panel(image: Image.Image, scene: Scene) -> Image.Image:
     d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
     out.paste(labelled, (0, 0))
 
-    spec = textwrap.wrap(f"spec {_pinned(scene.spec) or 'defaults'}", 44, subsequent_indent="     ")
+    spec = textwrap.wrap(f"spec {json.dumps(_pinned(scene.spec)) if _pinned(scene.spec) else 'defaults'}", 50, subsequent_indent="     ")
     lines = [f"seed {scene.seed}   {len(scene.objects)} objects   {scene.background}", *spec, ""]
     lines.append("id name colour  shape     size  centre      area")
     for o in scene.objects:
