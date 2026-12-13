@@ -5,12 +5,13 @@ from the seed, so the same spec and seed always give the same scene.
 """
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
 from PIL import Image
 
-from .draw import Placement, draw
+from .draw import Placement, draw, drawn_area
 from .record import Scene
 from .shapes import BACKGROUNDS, COLOURS, MIN_CONTRAST, SHAPES, contrast
 
@@ -53,6 +54,8 @@ class Spec:
     width: int = 448
     height: int = 448
     gap: int = 6                              # least space between two objects' boxes
+    total_area: int | None = None             # target for the pixels all objects cover together
+    area_tolerance: float = 0.05              # how far the total may stray, as a fraction
 
 
 # A relation between two named objects, judged on their boxes (x0, y0, x1, y1):
@@ -73,6 +76,7 @@ REGIONS = {
     "bottom right": lambda box, w, h, m: box[0] - m >= w / 2 and box[1] - m >= h / 2,
 }
 
+AREA_NUDGES = 1000       # one-pixel size changes tried to bring the total area within tolerance
 PLACEMENT_TRIES = 200    # positions tried for one object before starting the scene over
 SCENE_TRIES = 50         # scene layouts tried before giving up
 
@@ -238,8 +242,7 @@ def _place(spec: Spec, slots: list[Slot], rng) -> list[Placement]:
     lo, hi = spec.size_range
     for _ in range(SCENE_TRIES):
         placed: list[Placement] = []
-        for slot in slots:
-            size = slot.size or int(rng.integers(lo, hi + 1))
+        for slot, size in zip(slots, _sizes(spec, slots, rng)):
             spot = _free_spot(spec, slot.name, size, placed, rng)
             if spot is None:
                 break
@@ -251,6 +254,37 @@ def _place(spec: Spec, slots: list[Slot], rng) -> list[Placement]:
         f"could not place {len(slots)} objects of size {lo}-{hi} px "
         f"in {spec.width}x{spec.height} with a {spec.gap} px gap{asked}"
     )
+
+
+def _sizes(spec: Spec, slots: list[Slot], rng) -> list[int]:
+    """Each object's size: pinned, or drawn from size_range, then fitted to total_area if set."""
+    lo, hi = spec.size_range
+    sizes = [slot.size or int(rng.integers(lo, hi + 1)) for slot in slots]
+    if spec.total_area is None:
+        return sizes
+    free = [i for i, slot in enumerate(slots) if slot.size is None]
+
+    def area(indices):
+        return sum(drawn_area(slots[i].shape, sizes[i]) for i in indices)
+
+    # scale the free sizes together, so they keep their spread
+    fixed = area(i for i in range(len(slots)) if i not in free)
+    if free:
+        k = math.sqrt(max(spec.total_area - fixed, 0) / area(free))
+        for i in free:
+            sizes[i] = min(max(round(sizes[i] * k), lo), hi)
+    # then a pixel at a time, a random free object each step, until within tolerance
+    for _ in range(AREA_NUDGES):
+        total = area(range(len(slots)))
+        if abs(total - spec.total_area) <= spec.area_tolerance * spec.total_area:
+            return sizes
+        step = 1 if total < spec.total_area else -1
+        movable = [i for i in free if lo <= sizes[i] + step <= hi]
+        if not movable:
+            break
+        sizes[movable[rng.integers(len(movable))]] += step
+    raise SpecError(f"total_area {spec.total_area} cannot be met by {len(slots)} objects "
+                    f"with sizes in {spec.size_range}")
 
 
 def _free_spot(spec: Spec, name: str | None, size: int, placed: list[Placement],

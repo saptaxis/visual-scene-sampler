@@ -250,3 +250,28 @@ def test_an_object_too_big_for_its_region_raises():
     spec = Spec(count=1, objects={"a": Obj(size=220)}, relations=[("a", "in", "top left")])
     with pytest.raises(SpecError, match="could not place"):
         make_scene(spec, seed=0)
+
+
+@pytest.mark.parametrize("count", range(1, 10))
+def test_the_total_area_lands_within_tolerance_at_every_count(count):
+    spec = Spec(count=count, size_range=(16, 200), total_area=12000)
+    for seed in range(5):
+        _, scene = make_scene(spec, seed)
+        assert abs(sum(o.area_px for o in scene.objects) - 12000) <= 0.05 * 12000
+
+
+def test_sizes_still_vary_under_an_area_target():
+    spec = Spec(count=5, size_range=(16, 200), total_area=12000)
+    _, scene = make_scene(spec, seed=0)
+    assert len({o.size for o in scene.objects}) > 1
+
+
+def test_a_pinned_size_holds_under_an_area_target():
+    spec = Spec(count=4, size_range=(16, 200), total_area=12000, objects={"a": Obj(size=60)})
+    _, scene = make_scene(spec, seed=0)
+    assert _named(scene, "a").size == 60
+
+
+def test_an_area_target_out_of_reach_raises():
+    with pytest.raises(SpecError, match="total_area"):
+        make_scene(Spec(count=9, total_area=500), seed=0)

@@ -1,6 +1,7 @@
 """Draw objects onto a canvas, and measure what each one covers."""
 
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -57,3 +58,10 @@ def draw(width: int, height: int, placements: list[Placement],
             name=p.name,
         ))
     return image, objects
+
+
+@cache
+def drawn_area(shape: str, size: int) -> int:
+    """Pixels a shape of this size covers when drawn; the same wherever it is placed."""
+    _, (obj,) = draw(size + 2, size + 2, [Placement(shape, "red", size, (size // 2 + 1, size // 2 + 1))])
+    return obj.area_px
