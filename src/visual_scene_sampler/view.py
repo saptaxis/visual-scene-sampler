@@ -1,6 +1,7 @@
 """Look at scenes by eye: each image beside its record, many to a page."""
 
 import json
+import textwrap
 from dataclasses import asdict
 from pathlib import Path
 
@@ -41,7 +42,8 @@ def panel(image: Image.Image, scene: Scene) -> Image.Image:
     d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
     out.paste(labelled, (0, 0))
 
-    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", f"spec {_pinned(scene.spec) or 'defaults'}", ""]
+    spec = textwrap.wrap(f"spec {_pinned(scene.spec) or 'defaults'}", 44, subsequent_indent="     ")
+    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", *spec, ""]
     lines.append("id colour  shape     size  centre      area")
     for o in scene.objects:
         lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "

@@ -16,3 +16,16 @@ to the code that uses them.
 Shapes for now. Other kinds of scene may follow.
 
 **Status:** nothing built yet. Early research code, private for now.
+
+## Use
+
+```python
+from visual_scene_sampler.scene import Spec, make_scene
+from visual_scene_sampler.sampler import write_set
+
+image, record = make_scene(Spec(count=5, colour_counts={"red": 2}), seed=0)
+write_set("sets/counting", lambda i: Spec(count=1 + i % 9), n=900, set_seed=0)
+```
+
+`uv run python scripts/make_samples.py` writes sample sets and contact sheets
+(each image beside its record) to `samples/`. `uv run pytest` runs the tests.
