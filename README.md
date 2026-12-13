@@ -42,6 +42,16 @@ image, record = make_scene(spec, seed=9)
 }
 ```
 
+More scenes, one from each of nine other specs:
+
+![Nine scenes in a grid](docs/grid.png)
+
+Left to right, top to bottom: one object; nine objects; all five shapes; a dark
+grey background; all shapes on black; a red circle above a blue square; a
+yellow star in the top right on grey; two objects with a total area of 24,000
+pixels; exactly three red objects on light grey. `scripts/make_docs.py` makes
+both images.
+
 **Status:** early research code; it will keep changing.
 
 ## Install
