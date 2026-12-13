@@ -8,25 +8,36 @@ A scene is made from a spec and a seed. Whatever the spec leaves open is
 sampled from the seed, so the same spec and seed always give the same scene.
 
 ```python
-from visual_scene_sampler.scene import Count, Spec, make_scene
+from visual_scene_sampler.scene import Count, Obj, Spec, make_scene
 
-image, record = make_scene(Spec(count=4, counts=[Count(colour="red", n=2)]), seed=3)
+spec = Spec(
+    count=7,
+    shapes=("circle", "square", "triangle", "star", "cross"),
+    backgrounds=("light grey",),
+    objects={"a": Obj(shape="circle", colour="red"), "b": Obj(shape="star", colour="blue")},
+    counts=[Count(colour="red", n=2)],         # exactly two red objects, a among them
+    relations=[("a", "left of", "b")],
+)
+image, record = make_scene(spec, seed=9)
 ```
 
-![Four shapes on white: two yellow circles, a red circle and a red triangle](docs/example.png)
+![Seven shapes on light grey: a red circle, a yellow circle, a blue star, a red triangle, a green cross, a green square and a purple cross](docs/example.png)
 
 ```json
 {
   "width": 448,
   "height": 448,
-  "seed": 3,
-  "spec": {"count": 4, "count_range": [1, 9], "objects": {}, "counts": [{"shape": null, "colour": "red", "n": 2}], "relations": [], "relation_margin": 20, "shapes": ["circle", "square", "triangle"], "colours": ["red", "blue", "green", "yellow", "purple"], "backgrounds": ["white"], "size_range": [40, 90], "width": 448, "height": 448, "gap": 6, "total_area": null, "area_tolerance": 0.05},
-  "background": "white",
+  "seed": 9,
+  "spec": {"count": 7, "count_range": [1, 9], "objects": {"a": {"shape": "circle", "colour": "red", "size": null}, "b": {"shape": "star", "colour": "blue", "size": null}}, "counts": [{"shape": null, "colour": "red", "n": 2}], "relations": [["a", "left of", "b"]], "relation_margin": 20, "shapes": ["circle", "square", "triangle", "star", "cross"], "colours": ["red", "blue", "green", "yellow", "purple"], "backgrounds": ["light grey"], "size_range": [40, 90], "width": 448, "height": 448, "gap": 6, "total_area": null, "area_tolerance": 0.05},
+  "background": "light grey",
   "objects": [
-    {"id": 0, "shape": "circle", "colour": "yellow", "size": 42, "centre": [273, 215], "bbox": [252, 194, 294, 236], "area_px": 1380, "name": null},
-    {"id": 1, "shape": "circle", "colour": "red", "size": 44, "centre": [129, 86], "bbox": [107, 64, 151, 108], "area_px": 1516, "name": null},
-    {"id": 2, "shape": "triangle", "colour": "red", "size": 56, "centre": [299, 316], "bbox": [271, 288, 327, 344], "area_px": 1596, "name": null},
-    {"id": 3, "shape": "circle", "colour": "yellow", "size": 62, "centre": [43, 74], "bbox": [12, 43, 74, 105], "area_px": 3000, "name": null}
+    {"id": 0, "shape": "circle", "colour": "red", "size": 76, "centre": [42, 47], "bbox": [4, 9, 80, 85], "area_px": 4524, "name": "a"},
+    {"id": 1, "shape": "star", "colour": "blue", "size": 86, "centre": [332, 201], "bbox": [291, 158, 372, 235], "area_px": 2414, "name": "b"},
+    {"id": 2, "shape": "circle", "colour": "yellow", "size": 86, "centre": [370, 66], "bbox": [327, 23, 413, 109], "area_px": 5792, "name": null},
+    {"id": 3, "shape": "cross", "colour": "purple", "size": 87, "centre": [97, 344], "bbox": [53, 300, 140, 387], "area_px": 4205, "name": null},
+    {"id": 4, "shape": "cross", "colour": "green", "size": 83, "centre": [400, 300], "bbox": [358, 258, 441, 341], "area_px": 3973, "name": null},
+    {"id": 5, "shape": "triangle", "colour": "red", "size": 76, "centre": [229, 314], "bbox": [191, 276, 267, 352], "area_px": 2926, "name": null},
+    {"id": 6, "shape": "square", "colour": "green", "size": 86, "centre": [347, 401], "bbox": [304, 358, 390, 444], "area_px": 7396, "name": null}
   ]
 }
 ```
