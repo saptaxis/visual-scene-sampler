@@ -174,3 +174,44 @@ def test_more_named_objects_than_the_total_raise():
 def test_an_unknown_shape_on_a_named_object_raises():
     with pytest.raises(SpecError, match="unknown"):
         make_scene(Spec(count=2, objects={"a": Obj(shape="hexagon")}), seed=0)
+
+
+def _gap(a, b, relation):
+    """How far apart two recorded boxes are in a relation's direction; negative if it fails."""
+    (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = a.bbox, b.bbox
+    return {"left of": bx0 - ax1, "right of": ax0 - bx1, "above": by0 - ay1, "below": ay0 - by1}[relation]
+
+
+@pytest.mark.parametrize("relation", ["left of", "right of", "above", "below"])
+def test_a_relation_holds_with_its_margin(relation):
+    spec = Spec(count=5, objects={"a": Obj(), "b": Obj()}, relations=[("a", relation, "b")])
+    for seed in range(20):
+        _, scene = make_scene(spec, seed)
+        assert _gap(_named(scene, "a"), _named(scene, "b"), relation) >= 20
+
+
+def test_several_relations_hold_together():
+    spec = Spec(count=6, objects={"a": Obj(), "b": Obj(), "c": Obj()},
+                relations=[("a", "left of", "b"), ("b", "above", "c")])
+    for seed in range(20):
+        _, scene = make_scene(spec, seed)
+        a, b, c = (_named(scene, n) for n in "abc")
+        assert _gap(a, b, "left of") >= 20 and _gap(b, c, "above") >= 20
+
+
+def test_contradicting_relations_raise():
+    spec = Spec(count=3, objects={"a": Obj(), "b": Obj(), "c": Obj()},
+                relations=[("a", "left of", "b"), ("b", "left of", "c"), ("a", "right of", "c")])
+    with pytest.raises(SpecError, match="contradict"):
+        make_scene(spec, seed=0)
+
+
+def test_a_relation_must_name_named_objects():
+    with pytest.raises(SpecError, match="not a named object"):
+        make_scene(Spec(count=2, objects={"a": Obj()}, relations=[("a", "left of", "z")]), seed=0)
+
+
+def test_an_unknown_relation_raises():
+    spec = Spec(count=2, objects={"a": Obj(), "b": Obj()}, relations=[("a", "near", "b")])
+    with pytest.raises(SpecError, match="unknown relation"):
+        make_scene(spec, seed=0)

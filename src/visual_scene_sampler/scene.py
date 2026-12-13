@@ -44,6 +44,8 @@ class Spec:
     count_range: tuple[int, int] = (1, 9)
     objects: dict[str, Obj] = field(default_factory=dict)   # named objects, by name
     counts: list[Count] = field(default_factory=list)
+    relations: list[tuple[str, str, str]] = field(default_factory=list)   # (name, relation, name)
+    relation_margin: int = 20                 # least distance between two boxes in a relation
     shapes: tuple[str, ...] = ("circle", "square", "triangle")
     colours: tuple[str, ...] = tuple(COLOURS)
     backgrounds: tuple[str, ...] = ("white",)    # one is drawn per scene
@@ -52,6 +54,15 @@ class Spec:
     height: int = 448
     gap: int = 6                              # least space between two objects' boxes
 
+
+# A relation between two named objects, judged on their boxes (x0, y0, x1, y1):
+# true when the whole of a's box lies on that side of b's, at least m pixels away.
+RELATIONS = {
+    "left of": lambda a, b, m: a[2] + m <= b[0],
+    "right of": lambda a, b, m: b[2] + m <= a[0],
+    "above": lambda a, b, m: a[3] + m <= b[1],
+    "below": lambda a, b, m: b[3] + m <= a[1],
+}
 
 PLACEMENT_TRIES = 200    # positions tried for one object before starting the scene over
 SCENE_TRIES = 50         # scene layouts tried before giving up
@@ -91,6 +102,7 @@ def _check_backgrounds(spec: Spec) -> None:
 def _slots(spec: Spec, rng) -> list[Slot]:
     """Every object's shape and colour, named objects first, so that every count holds exactly."""
     _check_names(spec)
+    _check_relations(spec)
     for _ in range(SCENE_TRIES):
         slots = _try_slots(spec, rng)
         if slots is not None:
@@ -172,37 +184,94 @@ def _check_names(spec: Spec) -> None:
         raise SpecError(f"named objects and counts ask for at least {need} objects, above count_range {spec.count_range}")
 
 
+def _check_relations(spec: Spec) -> None:
+    """Relations must name named objects, and must not contradict each other.
+
+    A contradiction is a loop in left-to-right or top-to-bottom order: a left of b,
+    b left of c, c left of a.
+    """
+    order = {"left of": ("x", False), "right of": ("x", True), "above": ("y", False), "below": ("y", True)}
+    edges = {"x": set(), "y": set()}
+    for a, relation, b in spec.relations:
+        if relation not in RELATIONS:
+            raise SpecError(f"unknown relation {relation!r}")
+        for name in (a, b):
+            if name not in spec.objects:
+                raise SpecError(f"{name!r} in a relation is not a named object")
+        axis, flipped = order[relation]
+        edges[axis].add((b, a) if flipped else (a, b))
+    for axis, pairs in edges.items():
+        if _has_loop(pairs):
+            raise SpecError(f"the relations contradict each other: {spec.relations}")
+
+
+def _has_loop(pairs: set[tuple[str, str]]) -> bool:
+    """True if following the pairs (a before b) can lead back to where it started."""
+    after = {}
+    for a, b in pairs:
+        after.setdefault(a, set()).add(b)
+    def reaches(start, target, seen):
+        for nxt in after.get(start, ()):
+            if nxt == target or (nxt not in seen and reaches(nxt, target, seen | {nxt})):
+                return True
+        return False
+    return any(reaches(a, a, {a}) for a in after)
+
+
 def _place(spec: Spec, slots: list[Slot], rng) -> list[Placement]:
-    """Sizes and non-overlapping positions; start over when an object will not fit."""
+    """Sizes and non-overlapping positions, relations kept; start over when an object will not fit."""
     lo, hi = spec.size_range
     for _ in range(SCENE_TRIES):
         placed: list[Placement] = []
         for slot in slots:
             size = slot.size or int(rng.integers(lo, hi + 1))
-            spot = _free_spot(spec, size, placed, rng)
+            spot = _free_spot(spec, slot.name, size, placed, rng)
             if spot is None:
                 break
             placed.append(Placement(slot.shape, slot.colour, size, spot, slot.name))
         else:
             return placed
+    asked = " and the relations asked for" if spec.relations else ""
     raise SpecError(
         f"could not place {len(slots)} objects of size {lo}-{hi} px "
-        f"in {spec.width}x{spec.height} with a {spec.gap} px gap"
+        f"in {spec.width}x{spec.height} with a {spec.gap} px gap{asked}"
     )
 
 
-def _free_spot(spec: Spec, size: int, placed: list[Placement], rng) -> tuple[int, int] | None:
-    h = size // 2
+def _free_spot(spec: Spec, name: str | None, size: int, placed: list[Placement],
+               rng) -> tuple[int, int] | None:
+    """A random centre where the object is clear of the others and keeps its relations."""
     for _ in range(PLACEMENT_TRIES):
-        x = int(rng.integers(h + 1, spec.width - size + h))
-        y = int(rng.integers(h + 1, spec.height - size + h))
-        if all(_apart((x, y, size), (p.centre[0], p.centre[1], p.size), spec.gap) for p in placed):
+        # any centre whose box stays inside the image
+        x = int(rng.integers((size + 1) // 2, spec.width - size // 2 + 1))
+        y = int(rng.integers((size + 1) // 2, spec.height - size // 2 + 1))
+        box = _box((x, y), size)
+        if not all(_apart(box, _box(p.centre, p.size), spec.gap) for p in placed):
+            continue
+        if _relations_hold(spec, name, box, placed):
             return (x, y)
     return None
 
 
+def _relations_hold(spec: Spec, name: str | None, box, placed: list[Placement]) -> bool:
+    """Every relation between this object and one already placed holds."""
+    boxes = {p.name: _box(p.centre, p.size) for p in placed if p.name}
+    for a, relation, b in spec.relations:
+        holds = RELATIONS[relation]
+        if a == name and b in boxes and not holds(box, boxes[b], spec.relation_margin):
+            return False
+        if b == name and a in boxes and not holds(boxes[a], box, spec.relation_margin):
+            return False
+    return True
+
+
+def _box(centre: tuple[int, int], size: int) -> tuple[int, int, int, int]:
+    """The pixels an object is drawn inside: (x0, y0, x1, y1), x1 and y1 exclusive."""
+    x, y = centre
+    return (x - (size + 1) // 2, y - (size + 1) // 2, x + size // 2, y + size // 2)
+
+
 def _apart(a, b, gap: int) -> bool:
-    """True if two boxes, given as (centre x, centre y, side), are at least `gap` apart."""
-    (ax, ay, asz), (bx, by, bsz) = a, b
-    reach = (asz + bsz) / 2 + gap
-    return abs(ax - bx) >= reach or abs(ay - by) >= reach
+    """True if two boxes are at least `gap` apart, side to side or top to bottom."""
+    return (a[2] + gap <= b[0] or b[2] + gap <= a[0] or
+            a[3] + gap <= b[1] or b[3] + gap <= a[1])
