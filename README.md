@@ -44,6 +44,15 @@ image, record = make_scene(spec, seed=9)
 
 **Status:** early research code; it will keep changing.
 
+## Install
+
+```
+uv add git+https://github.com/saptaxis/visual-scene-sampler
+```
+
+or `pip install git+https://github.com/saptaxis/visual-scene-sampler`. Python
+3.11 or later.
+
 ## Use
 
 Sets of scenes, balanced by a function from index to spec:
