@@ -24,20 +24,21 @@ def test_a_written_set_reads_back_the_same(tmp_path):
     written = list(stream(counts_1_to_9, set_seed=2, n=5))
     write_set(tmp_path, counts_1_to_9, set_seed=2, n=5)
     read = list(read_set(tmp_path))
-    assert [s.image for _, s in read] == [f"images/{i:05d}.png" for i in range(5)]
+    assert [s.image for _, s in read] == [f"{i:05d}.png" for i in range(5)]
     for _, s in read:
         s.image = None
     assert [s for _, s in read] == [s for _, _, s in written]
     assert np.array_equal(np.asarray(read[3][0]), np.asarray(written[3][1]))
 
 
-def test_records_still_find_their_images_after_reordering(tmp_path):
+def test_a_set_stays_readable_after_scenes_are_removed(tmp_path):
     write_set(tmp_path, counts_1_to_9, set_seed=3, n=6)
-    path = tmp_path / "records.jsonl"
-    path.write_text("".join(reversed(path.read_text().splitlines(keepends=True))))
-    originals = {s.index: np.asarray(im) for im, s in
-                 ((im, s) for _, im, s in stream(counts_1_to_9, set_seed=3, n=6))}
-    for image, scene in read_set(tmp_path):
+    for suffix in (".png", ".json"):
+        (tmp_path / "scenes" / f"00002{suffix}").unlink()
+    originals = {s.index: np.asarray(im) for _, im, s in stream(counts_1_to_9, set_seed=3, n=6)}
+    read = list(read_set(tmp_path))
+    assert [s.index for _, s in read] == [0, 1, 3, 4, 5]
+    for image, scene in read:
         assert np.array_equal(np.asarray(image), originals[scene.index])
 
 

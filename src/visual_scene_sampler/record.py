@@ -23,7 +23,7 @@ class Scene:
     spec: dict                             # the spec the scene was made from
     objects: list[Object] = field(default_factory=list)
     index: int | None = None               # position in its set or stream
-    image: str | None = None               # image path, relative to the set's folder, once written
+    image: str | None = None               # image file name, beside this record, once written
 
     def to_json(self) -> str:
         return json.dumps(asdict(self))
