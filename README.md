@@ -15,7 +15,7 @@ to the code that uses them.
 
 Shapes for now. Other kinds of scene may follow.
 
-**Status:** nothing built yet. Early research code, private for now.
+**Status:** early research code. Specs can pin counts and colour counts so far.
 
 ## Use
 
