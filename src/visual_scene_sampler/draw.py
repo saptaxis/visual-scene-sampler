@@ -31,7 +31,8 @@ def _draw_shape(canvas: ImageDraw.ImageDraw, p: Placement, fill) -> None:
 def draw(width: int, height: int, placements: list[Placement]) -> tuple[Image.Image, list[Object]]:
     """Draw the placements in order. Returns the image and one record per object.
 
-    Each object's area is counted from its own mask, so it is what was actually drawn.
+    Each object's area and bounding box come from its own mask, so they are what was
+    actually drawn.
     """
     image = Image.new("RGB", (width, height), BACKGROUND)
     canvas = ImageDraw.Draw(image)
@@ -40,15 +41,15 @@ def draw(width: int, height: int, placements: list[Placement]) -> tuple[Image.Im
         mask = Image.new("L", (width, height), 0)
         _draw_shape(ImageDraw.Draw(mask), p, fill=255)
         _draw_shape(canvas, p, fill=COLOURS[p.colour])
-        cx, cy = p.centre
-        h = p.size // 2
+        m = np.asarray(mask)
+        ys, xs = np.nonzero(m)
         objects.append(Object(
             id=i,
             shape=p.shape,
             colour=p.colour,
             size=p.size,
-            centre=(cx, cy),
-            bbox=(cx - h, cy - h, cx - h + p.size, cy - h + p.size),
-            area_px=int(np.count_nonzero(np.asarray(mask))),
+            centre=p.centre,
+            bbox=(int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1),
+            area_px=len(xs),
         ))
     return image, objects

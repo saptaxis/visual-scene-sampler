@@ -11,7 +11,7 @@ class Object:
     colour: str
     size: int                              # side of the bounding box, in pixels
     centre: tuple[int, int]                # (x, y)
-    bbox: tuple[int, int, int, int]        # (x0, y0, x1, y1), x1 and y1 exclusive
+    bbox: tuple[int, int, int, int]        # (x0, y0, x1, y1) of the drawn pixels, x1 and y1 exclusive
     area_px: int                           # pixels this object covers, measured from its own mask
 
 

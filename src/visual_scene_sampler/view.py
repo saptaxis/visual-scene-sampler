@@ -1,0 +1,65 @@
+"""Look at scenes by eye: each image beside its record, many to a page."""
+
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .record import Scene
+
+TEXT_WIDTH = 420
+FONT_SIZE = 15
+
+
+def _font(size: int = FONT_SIZE) -> ImageFont.ImageFont:
+    for path in ("/System/Library/Fonts/Menlo.ttc", "DejaVuSansMono.ttf"):
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size)
+
+
+def panel(image: Image.Image, scene: Scene) -> Image.Image:
+    """The image with object ids drawn on it, and the record as text to its right."""
+    font = _font()
+    out = Image.new("RGB", (image.width + TEXT_WIDTH, image.height), "white")
+    labelled = image.copy()
+    d = ImageDraw.Draw(labelled)
+    for o in scene.objects:
+        d.text(o.centre, str(o.id), font=font, fill="black", anchor="mm",
+               stroke_width=3, stroke_fill="white")
+    d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
+    out.paste(labelled, (0, 0))
+
+    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", f"spec {scene.spec}", ""]
+    lines.append("id colour  shape     size  centre      area")
+    for o in scene.objects:
+        lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
+                     f"({o.centre[0]:>3},{o.centre[1]:>3})  {o.area_px:>5}")
+    ImageDraw.Draw(out).multiline_text((image.width + 12, 10), "\n".join(lines),
+                                       font=font, fill="black", spacing=4)
+    return out
+
+
+def grid(panels: list[Image.Image], columns: int = 2) -> Image.Image:
+    """Panels in rows, left to right, `columns` to a row."""
+    w, h = panels[0].size
+    rows = -(-len(panels) // columns)
+    page = Image.new("RGB", (columns * w, rows * h), "white")
+    for i, p in enumerate(panels):
+        page.paste(p, ((i % columns) * w, (i // columns) * h))
+    return page
+
+
+def write_pages(items: list[tuple[Image.Image, Scene]], out_dir: Path,
+                per_page: int = 10, columns: int = 2) -> list[Path]:
+    """Write contact sheets of panels, `per_page` to a page. Returns the page paths."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for start in range(0, len(items), per_page):
+        page = grid([panel(im, sc) for im, sc in items[start:start + per_page]], columns)
+        path = out_dir / f"page-{start // per_page + 1:03d}.png"
+        page.save(path)
+        paths.append(path)
+    return paths

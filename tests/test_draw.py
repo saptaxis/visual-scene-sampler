@@ -36,7 +36,14 @@ def test_objects_get_ids_bboxes_and_their_colour():
     ]
     image, objects = draw(448, 448, placements)
     assert [o.id for o in objects] == [0, 1]
-    assert objects[1].bbox == (280, 280, 320, 320)
+    assert objects[1].bbox == (280, 280, 321, 321)       # PIL fills the boundary row too
     pixels = np.asarray(image)
     assert tuple(pixels[300, 300]) == (0, 0, 255)       # inside the blue square
     assert tuple(pixels[5, 5]) == (255, 255, 255)       # background
+
+
+def test_bbox_is_tight_to_the_drawn_shape():
+    _, objects = draw(448, 448, [Placement("star", "red", 90, (224, 224))])
+    x0, y0, x1, y1 = objects[0].bbox
+    assert y0 == 224 - 45            # the top point reaches the top of the box
+    assert y1 < 224 + 45             # the lower points do not reach the bottom
