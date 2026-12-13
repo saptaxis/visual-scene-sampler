@@ -10,8 +10,9 @@ from PIL import Image, ImageDraw, ImageFont
 from .record import Scene
 from .scene import Spec
 
-TEXT_WIDTH = 420
-FONT_SIZE = 15
+TEXT_WIDTH = 700
+FONT_SIZE = 24
+LABEL_SIZE = 16
 
 
 def _font(size: int = FONT_SIZE) -> ImageFont.ImageFont:
@@ -33,11 +34,12 @@ def _pinned(spec: dict) -> dict:
 def panel(image: Image.Image, scene: Scene) -> Image.Image:
     """The image with object ids drawn on it, and the record as text to its right."""
     font = _font()
+    label_font = _font(LABEL_SIZE)
     out = Image.new("RGB", (image.width + TEXT_WIDTH, image.height), "white")
     labelled = image.copy()
     d = ImageDraw.Draw(labelled)
     for o in scene.objects:
-        d.text(o.centre, str(o.id), font=font, fill="black", anchor="mm",
+        d.text(o.centre, str(o.id), font=label_font, fill="black", anchor="mm",
                stroke_width=3, stroke_fill="white")
     d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
     out.paste(labelled, (0, 0))
@@ -48,8 +50,8 @@ def panel(image: Image.Image, scene: Scene) -> Image.Image:
     for o in scene.objects:
         lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
                      f"({o.centre[0]:>3},{o.centre[1]:>3})  {o.area_px:>5}")
-    ImageDraw.Draw(out).multiline_text((image.width + 12, 10), "\n".join(lines),
-                                       font=font, fill="black", spacing=4)
+    ImageDraw.Draw(out).multiline_text((image.width + 16, 12), "\n".join(lines),
+                                       font=font, fill="black", spacing=6)
     return out
 
 
@@ -64,7 +66,7 @@ def grid(panels: list[Image.Image], columns: int = 2) -> Image.Image:
 
 
 def write_pages(items: list[tuple[Image.Image, Scene]], out_dir: Path,
-                per_page: int = 10, columns: int = 2) -> list[Path]:
+                per_page: int = 1, columns: int = 1) -> list[Path]:
     """Write contact sheets of panels, `per_page` to a page. Returns the page paths."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
