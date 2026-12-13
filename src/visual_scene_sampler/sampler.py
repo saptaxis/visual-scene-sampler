@@ -29,27 +29,31 @@ def stream(spec_source: SpecSource, set_seed: int, n: int | None = None,
     i = start
     while n is None or i < start + n:
         image, scene = make_scene(spec_source(i), example_seed(set_seed, i))
+        scene.index = i
         yield i, image, scene
         i += 1
 
 
 def write_set(out_dir: Path, spec_source: SpecSource, n: int, set_seed: int) -> Path:
-    """Write n scenes: images/00000.png ..., records.jsonl (line i is image i), set.json."""
+    """Write n scenes: images/00000.png ..., records.jsonl (each naming its image), set.json."""
     out_dir = Path(out_dir)
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     with open(out_dir / "records.jsonl", "w") as records:
         for i, image, scene in stream(spec_source, set_seed, n):
-            image.save(out_dir / "images" / f"{i:05d}.png")
+            scene.image = f"images/{i:05d}.png"
+            image.save(out_dir / scene.image)
             records.write(scene.to_json() + "\n")
     (out_dir / "set.json").write_text(json.dumps({"set_seed": set_seed, "n": n}, indent=2))
     return out_dir
 
 
 def read_set(set_dir: Path) -> Iterator[tuple[Image.Image, Scene]]:
+    """Each record with the image it names, so lines can be filtered or reordered safely."""
     set_dir = Path(set_dir)
     with open(set_dir / "records.jsonl") as records:
-        for i, line in enumerate(records):
-            yield Image.open(set_dir / "images" / f"{i:05d}.png"), Scene.from_json(line)
+        for line in records:
+            scene = Scene.from_json(line)
+            yield Image.open(set_dir / scene.image), scene
 
 
 def balance_report(scenes: list[Scene]) -> dict[str, dict]:
