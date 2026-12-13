@@ -24,7 +24,10 @@ def _draw_shape(canvas: ImageDraw.ImageDraw, p: Placement, fill) -> None:
         h = p.size / 2
         canvas.ellipse([cx - h, cy - h, cx + h - 1, cy + h - 1], fill=fill)
     else:
-        canvas.polygon(shape_outline(p.shape, p.centre, p.size), fill=fill)
+        # PIL fills a polygon's boundary pixels too, so draw the outline one pixel
+        # smaller, as for the circle: the shape covers [x - size/2, x + size/2).
+        cx, cy = p.centre
+        canvas.polygon(shape_outline(p.shape, (cx - 0.5, cy - 0.5), p.size - 1), fill=fill)
 
 
 def draw(width: int, height: int, placements: list[Placement],

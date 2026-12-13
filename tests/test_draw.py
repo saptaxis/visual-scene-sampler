@@ -29,6 +29,17 @@ def test_drawn_area_is_close_to_geometric_area(shape):
     assert objects[0].area_px == pytest.approx(expected_area(shape, SIZE), rel=0.1)
 
 
+@pytest.mark.parametrize("shape", list(SHAPES))
+@pytest.mark.parametrize("size", [40, 41, 90])
+def test_every_shape_stays_inside_its_box(shape, size):
+    x, y = 200, 200
+    _, objects = draw(448, 448, [Placement(shape, "red", size, (x, y))])
+    # an odd size puts the extra pixel on the left and top: [x - 21, x + 20) for 41
+    x0, y0, x1, y1 = objects[0].bbox
+    assert x - (size + 1) // 2 <= x0 and x1 <= x + size // 2
+    assert y - (size + 1) // 2 <= y0 and y1 <= y + size // 2
+
+
 def test_objects_get_ids_bboxes_and_their_colour():
     placements = [
         Placement("circle", "red", 50, (100, 100)),
@@ -36,7 +47,7 @@ def test_objects_get_ids_bboxes_and_their_colour():
     ]
     image, objects = draw(448, 448, placements)
     assert [o.id for o in objects] == [0, 1]
-    assert objects[1].bbox == (280, 280, 321, 321)       # PIL fills the boundary row too
+    assert objects[1].bbox == (280, 280, 320, 320)
     pixels = np.asarray(image)
     assert tuple(pixels[300, 300]) == (0, 0, 255)       # inside the blue square
     assert tuple(pixels[5, 5]) == (255, 255, 255)       # background
