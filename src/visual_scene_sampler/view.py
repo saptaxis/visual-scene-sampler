@@ -1,10 +1,13 @@
 """Look at scenes by eye: each image beside its record, many to a page."""
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .record import Scene
+from .scene import Spec
 
 TEXT_WIDTH = 420
 FONT_SIZE = 15
@@ -19,6 +22,13 @@ def _font(size: int = FONT_SIZE) -> ImageFont.ImageFont:
     return ImageFont.load_default(size)
 
 
+def _pinned(spec: dict) -> dict:
+    """The spec fields that differ from the defaults, which are what the scene asked for."""
+    defaults = json.loads(json.dumps(asdict(Spec())))
+    spec = json.loads(json.dumps(spec))
+    return {k: v for k, v in spec.items() if defaults.get(k) != v}
+
+
 def panel(image: Image.Image, scene: Scene) -> Image.Image:
     """The image with object ids drawn on it, and the record as text to its right."""
     font = _font()
@@ -31,7 +41,7 @@ def panel(image: Image.Image, scene: Scene) -> Image.Image:
     d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
     out.paste(labelled, (0, 0))
 
-    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", f"spec {scene.spec}", ""]
+    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", f"spec {_pinned(scene.spec) or 'defaults'}", ""]
     lines.append("id colour  shape     size  centre      area")
     for o in scene.objects:
         lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
