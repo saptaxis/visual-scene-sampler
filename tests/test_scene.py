@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from visual_scene_sampler.scene import Spec, SpecError, make_scene
+from visual_scene_sampler.scene import Count, Spec, SpecError, make_scene
 from visual_scene_sampler.shapes import BACKGROUNDS
 
 
@@ -28,13 +28,48 @@ def test_an_open_count_stays_in_range():
     assert counts == {2, 3, 4}
 
 
-def test_colour_counts_are_honoured():
+def _matching(scene, shape=None, colour=None):
+    return sum((shape is None or o.shape == shape) and (colour is None or o.colour == colour)
+               for o in scene.objects)
+
+
+def test_counts_on_a_colour_are_exact():
     for seed in range(10):
-        _, scene = make_scene(Spec(count=7, colour_counts={"red": 2, "blue": 0}), seed)
-        colours = [o.colour for o in scene.objects]
-        assert colours.count("red") == 2
-        assert colours.count("blue") == 0
-        assert len(colours) == 7
+        _, scene = make_scene(Spec(count=7, counts=[Count(colour="red", n=2), Count(colour="blue", n=0)]), seed)
+        assert _matching(scene, colour="red") == 2
+        assert _matching(scene, colour="blue") == 0
+        assert len(scene.objects) == 7
+
+
+def test_counts_on_a_shape_and_on_a_combination_are_exact():
+    spec = Spec(count=6, counts=[Count(shape="circle", n=1), Count(shape="square", colour="red", n=2)])
+    for seed in range(10):
+        _, scene = make_scene(spec, seed)
+        assert _matching(scene, shape="circle") == 1
+        assert _matching(scene, shape="square", colour="red") == 2
+
+
+def test_a_count_of_zero_forbids_a_combination():
+    for seed in range(10):
+        _, scene = make_scene(Spec(count=8, counts=[Count(shape="circle", colour="red", n=0)]), seed)
+        assert _matching(scene, shape="circle", colour="red") == 0
+
+
+def test_an_open_total_grows_to_fit_the_counts():
+    for seed in range(10):
+        _, scene = make_scene(Spec(count_range=(1, 9), counts=[Count(colour="red", n=4)]), seed)
+        assert 4 <= len(scene.objects) <= 9
+
+
+def test_counts_that_contradict_raise():
+    spec = Spec(count=5, counts=[Count(colour="red", n=1), Count(shape="circle", colour="red", n=2)])
+    with pytest.raises(SpecError, match="counts"):
+        make_scene(spec, seed=0)
+
+
+def test_a_count_needs_a_description():
+    with pytest.raises(SpecError, match="shape or a colour"):
+        make_scene(Spec(count=3, counts=[Count(n=1)]), seed=0)
 
 
 def test_only_the_allowed_shapes_are_used():
@@ -59,9 +94,9 @@ def test_an_impossible_spec_raises_a_clear_error():
         make_scene(Spec(count=9, size_range=(200, 220)), seed=0)
 
 
-def test_colour_counts_larger_than_the_count_raise():
-    with pytest.raises(SpecError, match="colour_counts"):
-        make_scene(Spec(count=2, colour_counts={"red": 3}), seed=0)
+def test_counts_larger_than_the_total_raise():
+    with pytest.raises(SpecError, match="counts ask for at least 3"):
+        make_scene(Spec(count=2, counts=[Count(colour="red", n=3)]), seed=0)
 
 
 def test_the_record_keeps_its_spec_and_seed():

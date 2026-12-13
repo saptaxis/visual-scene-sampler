@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from visual_scene_sampler.sampler import balance_report, read_set, write_set
-from visual_scene_sampler.scene import SHAPES, Spec
+from visual_scene_sampler.scene import SHAPES, Count, Spec
 from visual_scene_sampler.shapes import BACKGROUNDS
 from visual_scene_sampler.view import write_pages
 
@@ -22,7 +22,7 @@ def counting(i: int) -> Spec:
 def selective_counting(i: int) -> Spec:
     """Counts 1-9 in turn, with 0-3 red objects among them, independent of the total."""
     total = 1 + i % 9
-    return Spec(count=total, colour_counts={"red": min(i // 9 % 4, total)})
+    return Spec(count=total, counts=[Count(colour="red", n=min(i // 9 % 4, total))])
 
 
 def all_shapes(i: int) -> Spec:

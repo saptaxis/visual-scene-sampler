@@ -20,10 +20,21 @@ class SpecError(ValueError):
 
 
 @dataclass
+class Count:
+    """Exactly `n` objects in the scene match this description."""
+    shape: str | None = None
+    colour: str | None = None
+    n: int = 0
+
+    def matches(self, shape: str, colour: str) -> bool:
+        return (self.shape in (None, shape)) and (self.colour in (None, colour))
+
+
+@dataclass
 class Spec:
     count: int | None = None                  # exact number of objects; None draws it from count_range
-    colour_counts: dict[str, int] = field(default_factory=dict)  # exact number of these colours
     count_range: tuple[int, int] = (1, 9)
+    counts: list[Count] = field(default_factory=list)
     shapes: tuple[str, ...] = ("circle", "square", "triangle")
     colours: tuple[str, ...] = tuple(COLOURS)
     backgrounds: tuple[str, ...] = ("white",)    # one is drawn per scene
@@ -53,35 +64,80 @@ def _check_backgrounds(spec: Spec) -> None:
     for bg in spec.backgrounds:
         if bg not in BACKGROUNDS:
             raise SpecError(f"unknown background {bg!r}")
-        for colour in {*spec.colours, *spec.colour_counts}:
+        for colour in {*spec.colours, *(c.colour for c in spec.counts if c.colour and c.n > 0)}:
             if contrast(BACKGROUNDS[bg], COLOURS[colour]) < MIN_CONTRAST:
                 raise SpecError(f"background {bg!r} is too close to object colour {colour!r}")
 
 
 def _shapes_and_colours(spec: Spec, rng) -> tuple[list[str], list[str]]:
-    """Each object's shape and colour, honouring count and colour_counts."""
-    for name in (*spec.shapes, *spec.colours, *spec.colour_counts):
-        if name not in SHAPES and name not in COLOURS:
-            raise SpecError(f"unknown shape or colour {name!r}")
-    pinned = sum(spec.colour_counts.values())
-    if spec.count is not None:
-        count = spec.count
-        if count < pinned:
-            raise SpecError(f"colour_counts ask for {pinned} objects but count is {count}")
-    else:
-        low, high = max(spec.count_range[0], pinned), spec.count_range[1]
-        if low > high:
-            raise SpecError(f"colour_counts ask for {pinned} objects, above count_range {spec.count_range}")
-        count = int(rng.integers(low, high + 1))
+    """Each object's shape and colour, so that every count holds exactly."""
+    _check_names(spec)
+    for _ in range(SCENE_TRIES):
+        objects = _try_shapes_and_colours(spec, rng)
+        if objects is not None:
+            shapes, colours = zip(*objects)
+            return list(shapes), list(colours)
+    raise SpecError("the counts cannot all hold at once")
 
-    colours = [c for c, n in spec.colour_counts.items() for _ in range(n)]
-    free = [c for c in spec.colours if c not in spec.colour_counts]
-    if count > pinned and not free:
-        raise SpecError("colour_counts cover every colour, so the other objects have none left")
-    colours += [str(rng.choice(free)) for _ in range(count - pinned)]
-    rng.shuffle(colours)
-    shapes = [str(rng.choice(spec.shapes)) for _ in range(count)]
-    return shapes, colours
+
+def _try_shapes_and_colours(spec: Spec, rng) -> list[tuple[str, str]] | None:
+    """One try: the objects the counts ask for, then free objects up to the total.
+
+    Returns None when this try's random choices leave the counts unmet.
+    """
+    objects: list[tuple[str, str]] = []
+    for count in spec.counts:
+        shapes = (count.shape,) if count.shape else spec.shapes
+        colours = (count.colour,) if count.colour else spec.colours
+        while _matching(objects, count) < count.n:
+            # only pairs that do not push another count past its n
+            choices = [(s, c) for s in shapes for c in colours if _has_room(spec, objects, s, c)]
+            if not choices:
+                return None
+            objects.append(choices[rng.integers(len(choices))])
+
+    low, high = spec.count_range
+    total = spec.count if spec.count is not None else int(rng.integers(max(low, len(objects)), high + 1))
+    if len(objects) > total:
+        return None
+    # the rest may match no count, since every count is already met
+    free = [(s, c) for s in spec.shapes for c in spec.colours
+            if not any(count.matches(s, c) for count in spec.counts)]
+    if len(objects) < total and not free:
+        raise SpecError("the counts leave no shape and colour for the other objects")
+    objects += [free[rng.integers(len(free))] for _ in range(total - len(objects))]
+    rng.shuffle(objects)
+    return objects
+
+
+def _matching(objects: list[tuple[str, str]], count: Count) -> int:
+    return sum(count.matches(s, c) for s, c in objects)
+
+
+def _has_room(spec: Spec, objects: list[tuple[str, str]], shape: str, colour: str) -> bool:
+    return all(_matching(objects, c) < c.n for c in spec.counts if c.matches(shape, colour))
+
+
+def _check_names(spec: Spec) -> None:
+    """Names a spec uses must be drawable, and counts must fit the total."""
+    for shape in spec.shapes:
+        if shape not in SHAPES:
+            raise SpecError(f"unknown shape {shape!r}")
+    for colour in spec.colours:
+        if colour not in COLOURS:
+            raise SpecError(f"unknown colour {colour!r}")
+    for count in spec.counts:
+        if count.shape is None and count.colour is None:
+            raise SpecError("a Count needs a shape or a colour")
+        if count.shape not in (None, *SHAPES) or count.colour not in (None, *COLOURS):
+            raise SpecError(f"unknown shape or colour in {count}")
+        if count.n < 0:
+            raise SpecError(f"a Count cannot be negative: {count}")
+    need = max((c.n for c in spec.counts), default=0)
+    if spec.count is not None and need > spec.count:
+        raise SpecError(f"counts ask for at least {need} objects, but count is {spec.count}")
+    if need > spec.count_range[1]:
+        raise SpecError(f"counts ask for at least {need} objects, above count_range {spec.count_range}")
 
 
 def _place(spec: Spec, shapes: list[str], colours: list[str], rng) -> list[Placement]:
