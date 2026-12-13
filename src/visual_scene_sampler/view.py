@@ -66,7 +66,7 @@ def grid(panels: list[Image.Image], columns: int = 2) -> Image.Image:
 
 
 def write_pages(items: list[tuple[Image.Image, Scene]], out_dir: Path,
-                per_page: int = 1, columns: int = 1) -> list[Path]:
+                per_page: int = 5, columns: int = 1) -> list[Path]:
     """Write contact sheets of panels, `per_page` to a page. Returns the page paths."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
