@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from visual_scene_sampler.scene import Count, Spec, SpecError, make_scene
+from visual_scene_sampler.scene import Count, Obj, Spec, SpecError, make_scene
 from visual_scene_sampler.shapes import BACKGROUNDS
 
 
@@ -95,7 +95,7 @@ def test_an_impossible_spec_raises_a_clear_error():
 
 
 def test_counts_larger_than_the_total_raise():
-    with pytest.raises(SpecError, match="counts ask for at least 3"):
+    with pytest.raises(SpecError, match="ask for at least 3"):
         make_scene(Spec(count=2, counts=[Count(colour="red", n=3)]), seed=0)
 
 
@@ -129,3 +129,48 @@ def test_a_background_too_close_to_an_object_colour_raises(monkeypatch):
 def test_every_background_stands_clear_of_every_colour():
     for bg in BACKGROUNDS:
         make_scene(Spec(count=3, backgrounds=(bg,)), seed=0)    # raises if any pair is too close
+
+
+def _named(scene, name):
+    (obj,) = [o for o in scene.objects if o.name == name]
+    return obj
+
+
+def test_a_named_object_keeps_what_is_pinned():
+    # a pinned shape may be one the spec does not let the generator choose
+    spec = Spec(count=4, objects={"a": Obj(shape="star", colour="red", size=70)})
+    for seed in range(10):
+        _, scene = make_scene(spec, seed)
+        a = _named(scene, "a")
+        assert (a.shape, a.colour, a.size) == ("star", "red", 70)
+        assert sum(o.name is not None for o in scene.objects) == 1
+
+
+def test_what_a_named_object_leaves_open_is_drawn_from_the_spec():
+    spec = Spec(count=3, objects={"a": Obj(colour="blue")}, shapes=("square",))
+    _, scene = make_scene(spec, seed=0)
+    assert _named(scene, "a").shape == "square"
+
+
+def test_two_named_objects_may_look_alike():
+    spec = Spec(count=5, objects={"a": Obj(shape="square", colour="blue"),
+                                  "b": Obj(shape="square", colour="blue")})
+    _, scene = make_scene(spec, seed=0)
+    assert _named(scene, "a").shape == _named(scene, "b").shape == "square"
+
+
+def test_named_objects_count_towards_counts():
+    spec = Spec(count=6, objects={"a": Obj(colour="red")}, counts=[Count(colour="red", n=1)])
+    for seed in range(10):
+        _, scene = make_scene(spec, seed)
+        assert [o.name for o in scene.objects if o.colour == "red"] == ["a"]
+
+
+def test_more_named_objects_than_the_total_raise():
+    with pytest.raises(SpecError, match="ask for at least 2"):
+        make_scene(Spec(count=1, objects={"a": Obj(), "b": Obj()}), seed=0)
+
+
+def test_an_unknown_shape_on_a_named_object_raises():
+    with pytest.raises(SpecError, match="unknown"):
+        make_scene(Spec(count=2, objects={"a": Obj(shape="hexagon")}), seed=0)

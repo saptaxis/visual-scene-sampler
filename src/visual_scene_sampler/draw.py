@@ -15,6 +15,7 @@ class Placement:
     colour: str
     size: int
     centre: tuple[int, int]
+    name: str | None = None
 
 
 def _draw_shape(canvas: ImageDraw.ImageDraw, p: Placement, fill) -> None:
@@ -50,5 +51,6 @@ def draw(width: int, height: int, placements: list[Placement],
             centre=p.centre,
             bbox=(int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1),
             area_px=len(xs),
+            name=p.name,
         ))
     return image, objects

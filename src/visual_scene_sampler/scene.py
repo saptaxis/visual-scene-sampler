@@ -31,9 +31,18 @@ class Count:
 
 
 @dataclass
+class Obj:
+    """A named object. What is not pinned is drawn like any other object's."""
+    shape: str | None = None
+    colour: str | None = None
+    size: int | None = None
+
+
+@dataclass
 class Spec:
     count: int | None = None                  # exact number of objects; None draws it from count_range
     count_range: tuple[int, int] = (1, 9)
+    objects: dict[str, Obj] = field(default_factory=dict)   # named objects, by name
     counts: list[Count] = field(default_factory=list)
     shapes: tuple[str, ...] = ("circle", "square", "triangle")
     colours: tuple[str, ...] = tuple(COLOURS)
@@ -51,12 +60,21 @@ SCENE_TRIES = 50         # scene layouts tried before giving up
 def make_scene(spec: Spec, seed: int) -> tuple[Image.Image, Scene]:
     _check_backgrounds(spec)
     rng = np.random.default_rng(seed)
-    shapes, colours = _shapes_and_colours(spec, rng)
-    placements = _place(spec, shapes, colours, rng)
+    slots = _slots(spec, rng)
+    placements = _place(spec, slots, rng)
     background = str(rng.choice(spec.backgrounds))
     image, objects = draw(spec.width, spec.height, placements, background)
     spec_as_json = json.loads(json.dumps(asdict(spec)))   # as the record will read back from disk
     return image, Scene(spec.width, spec.height, seed, spec_as_json, objects, background=background)
+
+
+@dataclass
+class Slot:
+    """One object before it is placed: its name if any, shape, colour, and pinned size if any."""
+    name: str | None
+    shape: str
+    colour: str
+    size: int | None = None
 
 
 def _check_backgrounds(spec: Spec) -> None:
@@ -64,58 +82,69 @@ def _check_backgrounds(spec: Spec) -> None:
     for bg in spec.backgrounds:
         if bg not in BACKGROUNDS:
             raise SpecError(f"unknown background {bg!r}")
-        for colour in {*spec.colours, *(c.colour for c in spec.counts if c.colour and c.n > 0)}:
+        pinned = [c.colour for c in spec.counts if c.n > 0] + [o.colour for o in spec.objects.values()]
+        for colour in {*spec.colours, *filter(None, pinned)}:
             if contrast(BACKGROUNDS[bg], COLOURS[colour]) < MIN_CONTRAST:
                 raise SpecError(f"background {bg!r} is too close to object colour {colour!r}")
 
 
-def _shapes_and_colours(spec: Spec, rng) -> tuple[list[str], list[str]]:
-    """Each object's shape and colour, so that every count holds exactly."""
+def _slots(spec: Spec, rng) -> list[Slot]:
+    """Every object's shape and colour, named objects first, so that every count holds exactly."""
     _check_names(spec)
     for _ in range(SCENE_TRIES):
-        objects = _try_shapes_and_colours(spec, rng)
-        if objects is not None:
-            shapes, colours = zip(*objects)
-            return list(shapes), list(colours)
-    raise SpecError("the counts cannot all hold at once")
+        slots = _try_slots(spec, rng)
+        if slots is not None:
+            return slots
+    raise SpecError("the named objects and counts cannot all hold at once")
 
 
-def _try_shapes_and_colours(spec: Spec, rng) -> list[tuple[str, str]] | None:
-    """One try: the objects the counts ask for, then free objects up to the total.
+def _try_slots(spec: Spec, rng) -> list[Slot] | None:
+    """One try: named objects, then the objects the counts still need, then free objects
+    up to the total.
 
     Returns None when this try's random choices leave the counts unmet.
     """
-    objects: list[tuple[str, str]] = []
+    slots: list[Slot] = []
+    for name, obj in spec.objects.items():
+        pair = _choose(spec, slots, obj.shape, obj.colour, rng)
+        if pair is None:
+            return None
+        slots.append(Slot(name, *pair, size=obj.size))
+    named = len(slots)
+
     for count in spec.counts:
-        shapes = (count.shape,) if count.shape else spec.shapes
-        colours = (count.colour,) if count.colour else spec.colours
-        while _matching(objects, count) < count.n:
-            # only pairs that do not push another count past its n
-            choices = [(s, c) for s in shapes for c in colours if _has_room(spec, objects, s, c)]
-            if not choices:
+        while _matching(slots, count) < count.n:
+            pair = _choose(spec, slots, count.shape, count.colour, rng)
+            if pair is None:
                 return None
-            objects.append(choices[rng.integers(len(choices))])
+            slots.append(Slot(None, *pair))
 
     low, high = spec.count_range
-    total = spec.count if spec.count is not None else int(rng.integers(max(low, len(objects)), high + 1))
-    if len(objects) > total:
+    total = spec.count if spec.count is not None else int(rng.integers(max(low, len(slots)), high + 1))
+    if len(slots) > total:
         return None
     # the rest may match no count, since every count is already met
     free = [(s, c) for s in spec.shapes for c in spec.colours
             if not any(count.matches(s, c) for count in spec.counts)]
-    if len(objects) < total and not free:
+    if len(slots) < total and not free:
         raise SpecError("the counts leave no shape and colour for the other objects")
-    objects += [free[rng.integers(len(free))] for _ in range(total - len(objects))]
-    rng.shuffle(objects)
-    return objects
+    slots += [Slot(None, *free[rng.integers(len(free))]) for _ in range(total - len(slots))]
+    unnamed = slots[named:]
+    rng.shuffle(unnamed)
+    return slots[:named] + unnamed
 
 
-def _matching(objects: list[tuple[str, str]], count: Count) -> int:
-    return sum(count.matches(s, c) for s, c in objects)
+def _choose(spec: Spec, slots: list[Slot], shape: str | None, colour: str | None, rng):
+    """A shape and colour with any given ones kept, that pushes no count past its n; or None."""
+    shapes = (shape,) if shape else spec.shapes
+    colours = (colour,) if colour else spec.colours
+    choices = [(s, c) for s in shapes for c in colours
+               if all(_matching(slots, count) < count.n for count in spec.counts if count.matches(s, c))]
+    return choices[rng.integers(len(choices))] if choices else None
 
 
-def _has_room(spec: Spec, objects: list[tuple[str, str]], shape: str, colour: str) -> bool:
-    return all(_matching(objects, c) < c.n for c in spec.counts if c.matches(shape, colour))
+def _matching(slots: list[Slot], count: Count) -> int:
+    return sum(count.matches(s.shape, s.colour) for s in slots)
 
 
 def _check_names(spec: Spec) -> None:
@@ -126,6 +155,9 @@ def _check_names(spec: Spec) -> None:
     for colour in spec.colours:
         if colour not in COLOURS:
             raise SpecError(f"unknown colour {colour!r}")
+    for name, obj in spec.objects.items():
+        if obj.shape not in (None, *SHAPES) or obj.colour not in (None, *COLOURS):
+            raise SpecError(f"unknown shape or colour for {name!r}: {obj}")
     for count in spec.counts:
         if count.shape is None and count.colour is None:
             raise SpecError("a Count needs a shape or a colour")
@@ -133,28 +165,28 @@ def _check_names(spec: Spec) -> None:
             raise SpecError(f"unknown shape or colour in {count}")
         if count.n < 0:
             raise SpecError(f"a Count cannot be negative: {count}")
-    need = max((c.n for c in spec.counts), default=0)
+    need = max([len(spec.objects)] + [c.n for c in spec.counts])
     if spec.count is not None and need > spec.count:
-        raise SpecError(f"counts ask for at least {need} objects, but count is {spec.count}")
+        raise SpecError(f"named objects and counts ask for at least {need} objects, but count is {spec.count}")
     if need > spec.count_range[1]:
-        raise SpecError(f"counts ask for at least {need} objects, above count_range {spec.count_range}")
+        raise SpecError(f"named objects and counts ask for at least {need} objects, above count_range {spec.count_range}")
 
 
-def _place(spec: Spec, shapes: list[str], colours: list[str], rng) -> list[Placement]:
-    """Random sizes and non-overlapping positions; start over when an object will not fit."""
+def _place(spec: Spec, slots: list[Slot], rng) -> list[Placement]:
+    """Sizes and non-overlapping positions; start over when an object will not fit."""
     lo, hi = spec.size_range
     for _ in range(SCENE_TRIES):
         placed: list[Placement] = []
-        for shape, colour in zip(shapes, colours):
-            size = int(rng.integers(lo, hi + 1))
+        for slot in slots:
+            size = slot.size or int(rng.integers(lo, hi + 1))
             spot = _free_spot(spec, size, placed, rng)
             if spot is None:
                 break
-            placed.append(Placement(shape, colour, size, spot))
+            placed.append(Placement(slot.shape, slot.colour, size, spot, slot.name))
         else:
             return placed
     raise SpecError(
-        f"could not place {len(shapes)} objects of size {lo}-{hi} px "
+        f"could not place {len(slots)} objects of size {lo}-{hi} px "
         f"in {spec.width}x{spec.height} with a {spec.gap} px gap"
     )
 

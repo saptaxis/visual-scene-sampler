@@ -13,6 +13,7 @@ class Object:
     centre: tuple[int, int]                # (x, y)
     bbox: tuple[int, int, int, int]        # (x0, y0, x1, y1) of the drawn pixels, x1 and y1 exclusive
     area_px: int                           # pixels this object covers, measured from its own mask
+    name: str | None = None                # the spec's name for it, if it was a named object
 
 
 @dataclass

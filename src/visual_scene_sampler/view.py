@@ -32,23 +32,23 @@ def _pinned(spec: dict) -> dict:
 
 
 def panel(image: Image.Image, scene: Scene) -> Image.Image:
-    """The image with object ids drawn on it, and the record as text to its right."""
+    """The image with object names, or ids, drawn on it, and the record as text to its right."""
     font = _font()
     label_font = _font(LABEL_SIZE)
     out = Image.new("RGB", (image.width + TEXT_WIDTH, image.height), "white")
     labelled = image.copy()
     d = ImageDraw.Draw(labelled)
     for o in scene.objects:
-        d.text(o.centre, str(o.id), font=label_font, fill="black", anchor="mm",
+        d.text(o.centre, o.name or str(o.id), font=label_font, fill="black", anchor="mm",
                stroke_width=3, stroke_fill="white")
     d.rectangle([0, 0, image.width - 1, image.height - 1], outline="grey")
     out.paste(labelled, (0, 0))
 
     spec = textwrap.wrap(f"spec {_pinned(scene.spec) or 'defaults'}", 44, subsequent_indent="     ")
     lines = [f"seed {scene.seed}   {len(scene.objects)} objects   {scene.background}", *spec, ""]
-    lines.append("id colour  shape     size  centre      area")
+    lines.append("id name colour  shape     size  centre      area")
     for o in scene.objects:
-        lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
+        lines.append(f"{o.id:>2} {o.name or '':<4} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
                      f"({o.centre[0]:>3},{o.centre[1]:>3})  {o.area_px:>5}")
     ImageDraw.Draw(out).multiline_text((image.width + 16, 12), "\n".join(lines),
                                        font=font, fill="black", spacing=6)
