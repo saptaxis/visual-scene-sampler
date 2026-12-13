@@ -215,3 +215,38 @@ def test_an_unknown_relation_raises():
     spec = Spec(count=2, objects={"a": Obj(), "b": Obj()}, relations=[("a", "near", "b")])
     with pytest.raises(SpecError, match="unknown relation"):
         make_scene(spec, seed=0)
+
+
+def _inside(o, region, w=448, h=448, m=20):
+    x0, y0, x1, y1 = o.bbox
+    left, top = "left" in region, "top" in region
+    return ((x1 <= w / 2 - m) if left else (x0 >= w / 2 + m)) and \
+           ((y1 <= h / 2 - m) if top else (y0 >= h / 2 + m))
+
+
+@pytest.mark.parametrize("region", ["top left", "top right", "bottom left", "bottom right"])
+def test_an_object_stays_well_inside_its_region(region):
+    spec = Spec(count=5, objects={"a": Obj()}, relations=[("a", "in", region)])
+    for seed in range(20):
+        _, scene = make_scene(spec, seed)
+        assert _inside(_named(scene, "a"), region)
+
+
+def test_regions_and_relations_hold_together():
+    spec = Spec(count=4, objects={"a": Obj(), "b": Obj()},
+                relations=[("a", "in", "bottom right"), ("b", "above", "a")])
+    for seed in range(20):
+        _, scene = make_scene(spec, seed)
+        a, b = _named(scene, "a"), _named(scene, "b")
+        assert _inside(a, "bottom right") and _gap(b, a, "above") >= 20
+
+
+def test_an_unknown_region_raises():
+    with pytest.raises(SpecError, match="unknown region"):
+        make_scene(Spec(count=1, objects={"a": Obj()}, relations=[("a", "in", "middle")]), seed=0)
+
+
+def test_an_object_too_big_for_its_region_raises():
+    spec = Spec(count=1, objects={"a": Obj(size=220)}, relations=[("a", "in", "top left")])
+    with pytest.raises(SpecError, match="could not place"):
+        make_scene(spec, seed=0)

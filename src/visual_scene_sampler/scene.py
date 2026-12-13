@@ -44,8 +44,8 @@ class Spec:
     count_range: tuple[int, int] = (1, 9)
     objects: dict[str, Obj] = field(default_factory=dict)   # named objects, by name
     counts: list[Count] = field(default_factory=list)
-    relations: list[tuple[str, str, str]] = field(default_factory=list)   # (name, relation, name)
-    relation_margin: int = 20                 # least distance between two boxes in a relation
+    relations: list[tuple[str, str, str]] = field(default_factory=list)   # (name, relation, name or region)
+    relation_margin: int = 20                 # least distance between two boxes, or a box and a region's edge
     shapes: tuple[str, ...] = ("circle", "square", "triangle")
     colours: tuple[str, ...] = tuple(COLOURS)
     backgrounds: tuple[str, ...] = ("white",)    # one is drawn per scene
@@ -62,6 +62,15 @@ RELATIONS = {
     "right of": lambda a, b, m: b[2] + m <= a[0],
     "above": lambda a, b, m: a[3] + m <= b[1],
     "below": lambda a, b, m: b[3] + m <= a[1],
+}
+
+# A region of the image, for (name, "in", region): true when the whole box (x0, y0, x1, y1)
+# lies inside that quarter of a w x h image, at least m pixels from the lines dividing it.
+REGIONS = {
+    "top left": lambda box, w, h, m: box[2] + m <= w / 2 and box[3] + m <= h / 2,
+    "top right": lambda box, w, h, m: box[0] - m >= w / 2 and box[3] + m <= h / 2,
+    "bottom left": lambda box, w, h, m: box[2] + m <= w / 2 and box[1] - m >= h / 2,
+    "bottom right": lambda box, w, h, m: box[0] - m >= w / 2 and box[1] - m >= h / 2,
 }
 
 PLACEMENT_TRIES = 200    # positions tried for one object before starting the scene over
@@ -185,7 +194,7 @@ def _check_names(spec: Spec) -> None:
 
 
 def _check_relations(spec: Spec) -> None:
-    """Relations must name named objects, and must not contradict each other.
+    """Relations must name named objects and known regions, and must not contradict each other.
 
     A contradiction is a loop in left-to-right or top-to-bottom order: a left of b,
     b left of c, c left of a.
@@ -193,6 +202,12 @@ def _check_relations(spec: Spec) -> None:
     order = {"left of": ("x", False), "right of": ("x", True), "above": ("y", False), "below": ("y", True)}
     edges = {"x": set(), "y": set()}
     for a, relation, b in spec.relations:
+        if relation == "in":
+            if a not in spec.objects:
+                raise SpecError(f"{a!r} in a relation is not a named object")
+            if b not in REGIONS:
+                raise SpecError(f"unknown region {b!r}")
+            continue
         if relation not in RELATIONS:
             raise SpecError(f"unknown relation {relation!r}")
         for name in (a, b):
@@ -254,9 +269,13 @@ def _free_spot(spec: Spec, name: str | None, size: int, placed: list[Placement],
 
 
 def _relations_hold(spec: Spec, name: str | None, box, placed: list[Placement]) -> bool:
-    """Every relation between this object and one already placed holds."""
+    """This object's region holds, and every relation between it and one already placed."""
     boxes = {p.name: _box(p.centre, p.size) for p in placed if p.name}
     for a, relation, b in spec.relations:
+        if relation == "in":
+            if a == name and not REGIONS[b](box, spec.width, spec.height, spec.relation_margin):
+                return False
+            continue
         holds = RELATIONS[relation]
         if a == name and b in boxes and not holds(box, boxes[b], spec.relation_margin):
             return False
