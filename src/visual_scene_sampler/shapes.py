@@ -1,4 +1,4 @@
-"""The shapes and colours a scene can use.
+"""The shapes, colours and backgrounds a scene can use.
 
 Every shape fits a square box of side `size` centred on its centre.
 Adding a shape is one entry in SHAPES plus a branch in shape_outline.
@@ -13,6 +13,21 @@ COLOURS = {
     "yellow": (235, 200, 0),
     "purple": (140, 60, 180),
 }
+
+BACKGROUNDS = {
+    "white": (255, 255, 255),
+    "light grey": (215, 215, 215),
+    "grey": (170, 170, 170),
+    "dark grey": (60, 60, 60),
+    "black": (0, 0, 0),
+}
+
+MIN_CONTRAST = 100   # least RGB distance between a background and any object colour
+
+
+def contrast(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
 
 SHAPES = ("circle", "square", "triangle", "star", "cross")
 

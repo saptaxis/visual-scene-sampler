@@ -8,6 +8,7 @@ from pathlib import Path
 
 from visual_scene_sampler.sampler import balance_report, read_set, write_set
 from visual_scene_sampler.scene import SHAPES, Spec
+from visual_scene_sampler.shapes import BACKGROUNDS
 from visual_scene_sampler.view import write_pages
 
 OUT = Path("samples")
@@ -29,10 +30,16 @@ def all_shapes(i: int) -> Spec:
     return Spec(count=1 + i % 9, shapes=SHAPES)
 
 
+def backgrounds(i: int) -> Spec:
+    """Counts 1-9 on every background."""
+    return Spec(count=1 + i % 9, backgrounds=tuple(BACKGROUNDS))
+
+
 for name, source, n, seed in [
     ("counting", counting, 108, 0),
     ("selective-counting", selective_counting, 36, 1),
     ("all-shapes", all_shapes, 18, 2),
+    ("backgrounds", backgrounds, 20, 3),
 ]:
     set_dir = write_set(OUT / name, source, n, set_seed=seed)
     items = list(read_set(set_dir))

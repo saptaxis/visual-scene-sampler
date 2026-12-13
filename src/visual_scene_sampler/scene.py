@@ -12,7 +12,7 @@ from PIL import Image
 
 from .draw import Placement, draw
 from .record import Scene
-from .shapes import COLOURS, SHAPES
+from .shapes import BACKGROUNDS, COLOURS, MIN_CONTRAST, SHAPES, contrast
 
 
 class SpecError(ValueError):
@@ -26,6 +26,7 @@ class Spec:
     count_range: tuple[int, int] = (1, 9)
     shapes: tuple[str, ...] = ("circle", "square", "triangle")
     colours: tuple[str, ...] = tuple(COLOURS)
+    backgrounds: tuple[str, ...] = ("white",)    # one is drawn per scene
     size_range: tuple[int, int] = (40, 90)    # side of each object's box, in pixels
     width: int = 448
     height: int = 448
@@ -37,12 +38,24 @@ SCENE_TRIES = 50         # scene layouts tried before giving up
 
 
 def make_scene(spec: Spec, seed: int) -> tuple[Image.Image, Scene]:
+    _check_backgrounds(spec)
     rng = np.random.default_rng(seed)
     shapes, colours = _shapes_and_colours(spec, rng)
     placements = _place(spec, shapes, colours, rng)
-    image, objects = draw(spec.width, spec.height, placements)
+    background = str(rng.choice(spec.backgrounds))
+    image, objects = draw(spec.width, spec.height, placements, background)
     spec_as_json = json.loads(json.dumps(asdict(spec)))   # as the record will read back from disk
-    return image, Scene(spec.width, spec.height, seed, spec_as_json, objects)
+    return image, Scene(spec.width, spec.height, seed, spec_as_json, objects, background=background)
+
+
+def _check_backgrounds(spec: Spec) -> None:
+    """Every background must stand clear of every colour an object may take."""
+    for bg in spec.backgrounds:
+        if bg not in BACKGROUNDS:
+            raise SpecError(f"unknown background {bg!r}")
+        for colour in {*spec.colours, *spec.colour_counts}:
+            if contrast(BACKGROUNDS[bg], COLOURS[colour]) < MIN_CONTRAST:
+                raise SpecError(f"background {bg!r} is too close to object colour {colour!r}")
 
 
 def _shapes_and_colours(spec: Spec, rng) -> tuple[list[str], list[str]]:

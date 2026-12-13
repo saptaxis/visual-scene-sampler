@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from visual_scene_sampler.scene import Spec, SpecError, make_scene
+from visual_scene_sampler.shapes import BACKGROUNDS
 
 
 def test_same_spec_and_seed_give_the_same_scene():
@@ -67,3 +68,29 @@ def test_the_record_keeps_its_spec_and_seed():
     _, scene = make_scene(Spec(count=4), seed=11)
     assert scene.seed == 11
     assert scene.spec["count"] == 4
+
+
+def test_white_is_the_default_background():
+    image, scene = make_scene(Spec(count=1), seed=0)
+    assert scene.background == "white"
+    assert np.asarray(image)[0, 0].tolist() == [255, 255, 255]
+
+
+def test_the_background_is_drawn_from_the_spec_and_recorded():
+    seen = set()
+    for seed in range(20):
+        image, scene = make_scene(Spec(count=2, backgrounds=("light grey", "dark grey")), seed)
+        assert np.asarray(image)[0, 0].tolist() == list(BACKGROUNDS[scene.background])
+        seen.add(scene.background)
+    assert seen == {"light grey", "dark grey"}
+
+
+def test_a_background_too_close_to_an_object_colour_raises(monkeypatch):
+    monkeypatch.setitem(BACKGROUNDS, "brick", (200, 50, 50))
+    with pytest.raises(SpecError, match="too close"):
+        make_scene(Spec(backgrounds=("brick",), colours=("red", "blue")), seed=0)
+
+
+def test_every_background_stands_clear_of_every_colour():
+    for bg in BACKGROUNDS:
+        make_scene(Spec(count=3, backgrounds=(bg,)), seed=0)    # raises if any pair is too close

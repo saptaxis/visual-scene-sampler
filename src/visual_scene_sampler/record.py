@@ -22,6 +22,7 @@ class Scene:
     seed: int
     spec: dict                             # the spec the scene was made from
     objects: list[Object] = field(default_factory=list)
+    background: str = "white"
     index: int | None = None               # position in its set or stream
     image: str | None = None               # image file name, beside this record, once written
 

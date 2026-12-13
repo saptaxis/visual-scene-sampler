@@ -62,6 +62,7 @@ def balance_report(scenes: list[Scene]) -> dict[str, dict]:
     objects = [o for s in scenes for o in s.objects]
     return {
         "objects per scene": dict(sorted(Counter(len(s.objects) for s in scenes).items())),
+        "background": dict(Counter(s.background for s in scenes).most_common()),
         "shape": dict(Counter(o.shape for o in objects).most_common()),
         "colour": dict(Counter(o.colour for o in objects).most_common()),
         "size (by 10 px)": dict(sorted(Counter(o.size // 10 * 10 for o in objects).items())),

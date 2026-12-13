@@ -6,9 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .record import Object
-from .shapes import COLOURS, shape_outline
-
-BACKGROUND = (255, 255, 255)
+from .shapes import BACKGROUNDS, COLOURS, shape_outline
 
 
 @dataclass
@@ -28,13 +26,14 @@ def _draw_shape(canvas: ImageDraw.ImageDraw, p: Placement, fill) -> None:
         canvas.polygon(shape_outline(p.shape, p.centre, p.size), fill=fill)
 
 
-def draw(width: int, height: int, placements: list[Placement]) -> tuple[Image.Image, list[Object]]:
+def draw(width: int, height: int, placements: list[Placement],
+         background: str = "white") -> tuple[Image.Image, list[Object]]:
     """Draw the placements in order. Returns the image and one record per object.
 
     Each object's area and bounding box come from its own mask, so they are what was
     actually drawn.
     """
-    image = Image.new("RGB", (width, height), BACKGROUND)
+    image = Image.new("RGB", (width, height), BACKGROUNDS[background])
     canvas = ImageDraw.Draw(image)
     objects = []
     for i, p in enumerate(placements):

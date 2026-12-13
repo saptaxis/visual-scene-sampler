@@ -45,7 +45,7 @@ def panel(image: Image.Image, scene: Scene) -> Image.Image:
     out.paste(labelled, (0, 0))
 
     spec = textwrap.wrap(f"spec {_pinned(scene.spec) or 'defaults'}", 44, subsequent_indent="     ")
-    lines = [f"seed {scene.seed}   {len(scene.objects)} objects", *spec, ""]
+    lines = [f"seed {scene.seed}   {len(scene.objects)} objects   {scene.background}", *spec, ""]
     lines.append("id colour  shape     size  centre      area")
     for o in scene.objects:
         lines.append(f"{o.id:>2} {o.colour:<7} {o.shape:<9} {o.size:>4}  "
